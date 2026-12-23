@@ -1,60 +1,82 @@
-# 🛗 Ascenseur intelligent – Simulation multithread en Java
+# 🛗 Ascenseur intelligent
 
-Simulation d'un ascenseur qui dessert un immeuble de **5 étages** (0 à 4). Des passagers apparaissent en continu, attendent à leur étage et sont transportés vers leur destination, le tout affiché en temps réel dans une interface **Swing**.
+Simulation d'un immeuble à plusieurs ascenseurs, en **Java** et **Swing**, sans aucune dépendance à l'exécution.
+Chaque cabine tourne dans son propre thread, et un algorithme prédictif choisit la meilleure cabine pour chaque passager.
 
-Le cœur du projet est la **programmation concurrente** : l'ascenseur, la génération des passagers et l'interface tournent chacun dans leur propre thread et partagent les mêmes données de façon synchronisée.
+![Démonstration de la simulation](docs/demo.gif)
+
+> Chaque rond est un passager : le chiffre est sa destination (R pour le rez-de-chaussée), la couleur celle de sa cabine.
 
 ## ✨ Fonctionnalités
 
-| Fonction | Description |
-|---|---|
-| Génération de passagers | Un nouveau passager toutes les 1,5 s, avec un étage de départ et une destination aléatoires (toujours différents) |
-| Files d'attente par étage | Chaque étage a sa propre file (FIFO), protégée par synchronisation |
-| Déplacement de l'ascenseur | Balayage haut / bas entre le rez-de-chaussée et le 4e étage, 1 s par étage |
-| Embarquement intelligent | Seuls les passagers qui vont dans le sens de la marche montent à bord |
-| Capacité limitée | 4 passagers maximum dans la cabine, gérés par un sémaphore |
-| Interface temps réel | Fenêtre Swing rafraîchie toutes les 0,5 s : nombre de personnes en attente par étage et position de l'ascenseur |
+- **Plusieurs cabines** et trois stratégies de répartition, modifiables en direct
+- **Interface animée** : contenu des cabines, sens de déplacement, portes, files d'attente
+- **Appel manuel** : un clic sur l'étage de départ, un clic sur celui d'arrivée
+- **Statistiques en direct** : passagers transportés, attente moyenne et maximale
+- **Trois profils de trafic** : mixte, matin (tout le monde monte), soir (tout le monde descend)
+- **Pause et accélération** jusqu'à ×10
 
-## 🧵 Concepts de concurrence utilisés
+## 📊 Quelle stratégie est la meilleure ?
 
-| Concept Java | Rôle dans le projet |
-|---|---|
-| `Thread` / `Runnable` | L'ascenseur et le générateur de passagers tournent en parallèle |
-| `ExecutorService` (pool de 10 threads) | Chaque passager est une tâche qui rejoint la file de son étage |
-| `synchronized` + `notifyAll()` | Accès sûr aux files d'attente partagées entre threads |
-| `Semaphore(4)` | Limite la capacité de la cabine : `tryAcquire()` à l'entrée, `release()` à la sortie |
-| `SwingUtilities.invokeLater` + `javax.swing.Timer` | Création et mise à jour de l'interface dans le thread graphique |
+Même trafic pour chaque stratégie : 8 étages, 3 cabines de 4 places, 5 000 passagers. Attente moyenne avant de monter :
 
-## 🏗️ Architecture
+| Stratégie | Principe | Mixte | Matin | Soir |
+|---|---|---|---|---|
+| Tour de rôle | Chaque cabine à son tour | 5,9 s | 6,4 s | 6,5 s |
+| Plus proche | La cabine la plus près de l'appel | 4,8 s | 7,9 s | 7,4 s |
+| **Prédictive** | Simule la suite de chaque trajet et choisit le moins coûteux pour tous | **3,2 s** | **3,9 s** | **4,4 s** |
 
-| Classe | Responsabilité |
-|---|---|
-| `Main` | Point d'entrée : crée l'immeuble, lance l'ascenseur, le générateur de passagers et l'interface |
-| `Immeuble` | Contient les 5 étages |
-| `Etage` | Numéro de l'étage et file d'attente des passagers |
-| `Personne` | Passager (id, étage de départ, destination) ; s'ajoute à la file de son étage |
-| `Ascenseur` | Boucle principale : dépose les passagers arrivés, embarque ceux qui vont dans le bon sens, change d'étage |
-| `GUI` | Fenêtre Swing qui affiche l'état de chaque étage et la position de l'ascenseur |
+La « plus proche » est la moins bonne le matin et le soir : elle ne regarde que la distance, pas si la cabine est déjà chargée.
+Résultats en secondes simulées (1 s par étage ou par arrêt), reproductibles avec `--comparer`.
 
 ## ▶️ Lancer le projet
 
-Prérequis : **Java 8 ou plus récent**.
+Prérequis : **JDK 17** et **Maven 3.9+**.
 
 ```bash
 git clone https://github.com/seyidmedsalem/ascenseur-intelligent.git
 cd ascenseur-intelligent
-javac *.java
-java Main
+mvn package
+java -jar target/ascenseur.jar
 ```
 
-Le projet peut aussi être ouvert directement dans **IntelliJ IDEA**.
+| Option | Rôle | Défaut |
+|---|---|---|
+| `--etages N` | Nombre d'étages (2 à 12) | 8 |
+| `--cabines N` | Nombre de cabines (1 à 5) | 3 |
+| `--capacite N` | Places par cabine (1 à 8) | 4 |
+| `--comparer` | Compare les stratégies dans le terminal | |
 
-## 🚀 Pistes d'amélioration
+## 🧵 Concurrence
 
-- Afficher le contenu de la cabine et le sens de déplacement dans l'interface
-- Gérer plusieurs ascenseurs avec un algorithme de répartition des appels
-- Ajouter des statistiques : temps d'attente moyen, nombre de passagers transportés
-- Arrêter proprement les threads à la fermeture de la fenêtre
+| Outil Java | Rôle |
+|---|---|
+| Un `Thread` par cabine, un pour le trafic | Les cabines avancent indépendamment |
+| `ReentrantLock` | Un seul verrou protège tout l'état partagé |
+| `Condition` | Une cabine sans appel dort, sans consommer de processeur, et se réveille au prochain appel |
+| `record` immuables | L'interface lit une photo cohérente de l'immeuble, sans bloquer les cabines |
+| Interruption et `join` | Tous les threads s'arrêtent à la fermeture de la fenêtre |
+
+## 🏗️ Architecture
+
+```
+com.seyid.ascenseur
+├── modele/       Règles, sans thread : Cabine (algorithme LOOK), Strategie, Immeuble (état partagé)
+├── simulation/   Threads, horloge accélérable, trafic, comparatif
+└── ui/           Interface Swing
+```
+
+Le modèle ne connaît ni les threads ni l'interface : il se teste seul, et la stratégie prédictive peut simuler
+l'avenir d'une cabine sur une simple copie.
+
+## ✅ Tests
+
+```bash
+mvn verify
+```
+
+Ils vérifient la capacité des cabines, qu'aucun passager n'est oublié, qu'aucun appel n'est perdu quand huit threads
+appellent en même temps, et que la stratégie prédictive bat les deux autres. GitHub Actions les relance à chaque push.
 
 ---
 
